@@ -1,0 +1,376 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── USERS & AUTH ────────────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  INCUBATOR
+  STARTUP
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String
+  name          String
+  role          UserRole
+  avatarUrl     String?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  incubator     Incubator?
+  startup       Startup?
+  sessions      Session[]
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─── INCUBATORS ──────────────────────────────────────────────
+
+model Incubator {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  orgName         String
+  website         String?
+  city            String?
+  state           String?
+  description     String?
+  logoUrl         String?
+  maxStartups     Int      @default(50)
+  trialEndsAt     DateTime
+  isSubscribed    Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invitations     Invitation[]
+  startups        Startup[]
+  cohorts         Cohort[]
+  announcements   Announcement[]
+  resources       Resource[]
+}
+
+model Cohort {
+  id           String   @id @default(uuid())
+  incubatorId  String
+  name         String
+  description  String?
+  startDate    DateTime?
+  endDate      DateTime?
+  createdAt    DateTime @default(now())
+
+  incubator    Incubator @relation(fields: [incubatorId], references: [id], onDelete: Cascade)
+  startups     Startup[]
+}
+
+model Invitation {
+  id           String   @id @default(uuid())
+  incubatorId  String
+  email        String
+  token        String   @unique @default(uuid())
+  accepted     Boolean  @default(false)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  incubator    Incubator @relation(fields: [incubatorId], references: [id], onDelete: Cascade)
+
+  @@unique([incubatorId, email])
+}
+
+// ─── STARTUPS ────────────────────────────────────────────────
+
+enum StartupStage {
+  IDEA
+  MVP
+  EARLY_TRACTION
+  GROWTH
+  SCALING
+}
+
+enum BusinessModel {
+  B2B
+  B2C
+  B2B2C
+  D2C
+  MARKETPLACE
+  SAAS
+  HARDWARE
+  OTHER
+}
+
+model Startup {
+  id              String        @id @default(uuid())
+  userId          String        @unique
+  incubatorId     String?
+  cohortId        String?
+
+  // Basic info
+  companyName     String
+  logoUrl         String?
+  sector          String?
+  stage           StartupStage  @default(IDEA)
+  businessModel   BusinessModel?
+  foundedDate     DateTime?
+  website         String?
+  city            String?
+  state           String?
+
+  // Business details
+  problemStatement  String?
+  solution          String?
+  targetMarket      String?
+  usp               String?
+
+  // Legal
+  incorporationType   String?   // Pvt Ltd, LLP, etc.
+  incorporationDate   DateTime?
+  cinNumber           String?
+  gstNumber           String?
+  dpiitNumber         String?
+  panNumber           String?
+
+  // Subscription
+  isIndependent     Boolean  @default(false)  // joined without incubator
+  trialEndsAt       DateTime?
+  isSubscribed      Boolean  @default(false)
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incubator         Incubator? @relation(fields: [incubatorId], references: [id])
+  cohort            Cohort?   @relation(fields: [cohortId], references: [id])
+
+  founders          Founder[]
+  teamMembers       TeamMember[]
+  monthlyUpdates    MonthlyUpdate[]
+  fundingRounds     FundingRound[]
+  investorPipeline  InvestorPipeline[]
+  milestones        Milestone[]
+  documents         Document[]
+  complianceItems   ComplianceItem[]
+}
+
+// ─── TEAM ────────────────────────────────────────────────────
+
+model Founder {
+  id          String  @id @default(uuid())
+  startupId   String
+  name        String
+  email       String?
+  phone       String?
+  role        String?  // CEO, CTO, etc.
+  linkedIn    String?
+  bio         String?
+
+  startup     Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+}
+
+model TeamMember {
+  id          String    @id @default(uuid())
+  startupId   String
+  name        String
+  email       String?
+  role        String?
+  department  String?
+  joinDate    DateTime?
+  salary      Float?
+  equity      Float?    // percentage
+  isActive    Boolean   @default(true)
+
+  startup     Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+}
+
+// ─── METRICS & UPDATES ──────────────────────────────────────
+
+model MonthlyUpdate {
+  id          String   @id @default(uuid())
+  startupId   String
+  month       Int      // 1-12
+  year        Int
+
+  // Revenue & Customers
+  revenue           Float?   @default(0)
+  newCustomers      Int?     @default(0)
+  churnedCustomers  Int?     @default(0)
+  totalCustomers    Int?     @default(0)
+  price             Float?   // avg price per customer
+
+  // Financials
+  cashInBank        Float?   @default(0)
+  monthlyBurn       Float?   @default(0)
+  expenses          Float?   @default(0)
+
+  // Team
+  totalEmployees    Int?     @default(0)
+  newHires          Int?     @default(0)
+  departures        Int?     @default(0)
+
+  // Product
+  activeUsers       Int?     @default(0)
+  totalUsers        Int?     @default(0)
+
+  // Qualitative
+  keyWins           String?
+  keyChallenges     String?
+  nextMonthGoals    String?
+  helpNeeded        String?
+
+  submittedAt       DateTime @default(now())
+
+  startup           Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+
+  @@unique([startupId, month, year])
+}
+
+// ─── FUNDING ─────────────────────────────────────────────────
+
+enum FundingType {
+  PRE_SEED
+  SEED
+  SERIES_A
+  SERIES_B
+  GRANT
+  DEBT
+  ANGEL
+  BOOTSTRAPPED
+}
+
+model FundingRound {
+  id          String      @id @default(uuid())
+  startupId   String
+  type        FundingType
+  amount      Float
+  currency    String      @default("INR")
+  date        DateTime?
+  investors   String?     // comma-separated names
+  notes       String?
+  createdAt   DateTime    @default(now())
+
+  startup     Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+}
+
+enum PipelineStage {
+  IDENTIFIED
+  REACHED_OUT
+  MEETING_SCHEDULED
+  MEETING_DONE
+  TERM_SHEET
+  DUE_DILIGENCE
+  CLOSED
+  REJECTED
+}
+
+model InvestorPipeline {
+  id            String        @id @default(uuid())
+  startupId     String
+  investorName  String
+  investorType  String?       // Angel, VC, etc.
+  contactEmail  String?
+  stage         PipelineStage @default(IDENTIFIED)
+  amount        Float?        // expected amount
+  notes         String?
+  lastContactAt DateTime?
+  nextFollowUp  DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  startup       Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+}
+
+// ─── MILESTONES ──────────────────────────────────────────────
+
+model Milestone {
+  id          String    @id @default(uuid())
+  startupId   String
+  title       String
+  description String?
+  targetDate  DateTime?
+  completedAt DateTime?
+  isCompleted Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  startup     Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+}
+
+// ─── DOCUMENTS ───────────────────────────────────────────────
+
+enum DocumentType {
+  PITCH_DECK
+  FINANCIAL_MODEL
+  BUSINESS_PLAN
+  LEGAL
+  COMPLIANCE
+  MIS_REPORT
+  OTHER
+}
+
+model Document {
+  id          String       @id @default(uuid())
+  startupId   String
+  type        DocumentType @default(OTHER)
+  name        String
+  url         String
+  fileSize    Int?
+  version     Int          @default(1)
+  createdAt   DateTime     @default(now())
+
+  startup     Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+}
+
+// ─── COMPLIANCE ──────────────────────────────────────────────
+
+model ComplianceItem {
+  id          String    @id @default(uuid())
+  startupId   String
+  title       String      // "GST Filing", "ROC Annual Return", etc.
+  category    String?     // "Tax", "Legal", "Regulatory"
+  dueDate     DateTime?
+  isCompleted Boolean     @default(false)
+  completedAt DateTime?
+  notes       String?
+  createdAt   DateTime    @default(now())
+
+  startup     Startup @relation(fields: [startupId], references: [id], onDelete: Cascade)
+}
+
+// ─── INCUBATOR RESOURCES ─────────────────────────────────────
+
+model Announcement {
+  id           String   @id @default(uuid())
+  incubatorId  String
+  title        String
+  content      String
+  createdAt    DateTime @default(now())
+
+  incubator    Incubator @relation(fields: [incubatorId], references: [id], onDelete: Cascade)
+}
+
+model Resource {
+  id           String   @id @default(uuid())
+  incubatorId  String
+  title        String
+  description  String?
+  url          String?
+  category     String?  // "Legal", "Finance", "Marketing", etc.
+  createdAt    DateTime @default(now())
+
+  incubator    Incubator @relation(fields: [incubatorId], references: [id], onDelete: Cascade)
+}
