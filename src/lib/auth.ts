@@ -34,7 +34,7 @@ export async function setSessionCookie(token: string) {
   const cookieStore = await cookies();
   cookieStore.set("session", token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NEXT_PUBLIC_APP_URL?.startsWith("https") || false,
     sameSite: "lax",
     maxAge: SESSION_DURATION / 1000,
     path: "/",
